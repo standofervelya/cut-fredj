@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1b2a49">
+<title>Постриги Фреджа!</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: linear-gradient(#1b2a49, #3a2b5c); color: #fff; font-family: system-ui, sans-serif; display: flex; flex-direction: column; touch-action: manipulation; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #hud { display: flex; justify-content: space-around; padding: 10px 8px; font-weight: 700; font-size: clamp(.8rem, 3.6vw, 1.1rem); text-align: center; }
+  #hud small { display: block; font-weight: 400; opacity: .7; font-size: .75em; }
+  #stageWrap { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; position: relative; }
+  svg { height: 100%; max-height: 640px; width: auto; max-width: 100%; touch-action: none; }
+  .tuft { cursor: pointer; }
+  .tuft ellipse { fill: #4a2c17; stroke: #2e1a0d; stroke-width: 2; }
+  .tuft.fall { transition: transform .9s cubic-bezier(.5,0,1,.6), opacity .9s; transform: translate(var(--dx), 420px) rotate(var(--rot)); opacity: 0; pointer-events: none; }
+  #bar { display: flex; gap: 8px; justify-content: center; padding: 10px; flex-wrap: wrap; }
+  #bar button, #bar label { background: #fff; color: #1b2a49; border: 0; border-radius: 20px; padding: 10px 16px; font-weight: 700; font-size: 1rem; cursor: pointer; }
+  #bar input { display: none; }
+  #banner { position: absolute; top: 12%; left: 0; right: 0; text-align: center; font-size: clamp(1.6rem, 8vw, 3rem); font-weight: 800; opacity: 0; pointer-events: none; text-shadow: 0 3px 10px #000; }
+  #banner.show { animation: bn 1.6s ease; }
+  @keyframes bn { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1); } }
+  .mp { position: fixed; width: 22px; height: 22px; border-radius: 50%; z-index: 5; box-shadow: 0 0 8px currentColor; animation: drop linear forwards; }
+  @keyframes drop { from { transform: translateY(0); } to { transform: translateY(110vh); } }
+  .pop { position: fixed; z-index: 6; font-weight: 800; pointer-events: none; animation: up .8s forwards; text-shadow: 0 2px 4px #000; }
+  @keyframes up { to { transform: translateY(-60px); opacity: 0; } }
+  .shake { animation: sh .25s; }
+  @keyframes sh { 25% { transform: translateX(-6px) rotate(-1deg); } 75% { transform: translateX(6px) rotate(1deg); } }
+</style>
+</head>
+<body>
+  <div id="hud">
+    <div>Очки<small id="score">0</small></div>
+    <div>Уровень<small id="level">1</small></div>
+    <div>Микропластик<small id="mp">0 мкг</small></div>
+  </div>
+  <div id="stageWrap">
+    <svg id="stage" viewBox="0 0 300 380">
+      <defs><clipPath id="faceClip"><ellipse cx="150" cy="205" rx="88" ry="108"/></clipPath></defs>
+      <rect x="110" y="290" width="80" height="60" rx="20" fill="#e0b48f"/>
+      <path d="M40 380 Q60 320 150 320 Q240 320 260 380Z" fill="#d9304f"/>
+      <ellipse cx="150" cy="205" rx="88" ry="108" fill="#f1c9a5" stroke="#c79a76" stroke-width="3"/>
+      <image id="photo" href="" x="55" y="95" width="190" height="220" preserveAspectRatio="xMidYMid slice" clip-path="url(#faceClip)" style="display:none"/>
+      <g id="cartoonFace">
+        <ellipse cx="112" cy="195" rx="11" ry="14" fill="#fff"/><circle id="eyeL" cx="112" cy="197" r="6" fill="#222"/>
+        <ellipse cx="188" cy="195" rx="11" ry="14" fill="#fff"/><circle id="eyeR" cx="188" cy="197" r="6" fill="#222"/>
+        <path d="M95 172 Q112 162 128 172" stroke="#4a2c17" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M172 172 Q188 162 205 172" stroke="#4a2c17" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M150 205 Q142 232 156 234" stroke="#c79a76" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <path id="mouth" d="M120 258 Q150 285 180 258" stroke="#7a2b2b" stroke-width="6" fill="none" stroke-linecap="round"/>
+      </g>
+      <g id="hair"></g>
+    </svg>
+    <div id="banner"></div>
+  </div>
+  <div id="bar">
+    <button id="regrow">Отрастить волосы</button>
+    <label>Своё фото<input id="file" type="file" accept="image/*"></label>
+    <button id="noPhoto">Мультяшное лицо</button>
+  </div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  let score = 0, level = 1, mp = 0, left = 0;
+  const hair = $('hair'), mouth = $('mouth');
+  const SMILE = 'M120 258 Q150 285 180 258', OUCH = 'M138 262 Q150 282 162 262 Q150 250 138 262';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function hud() {
+    $('score').textContent = score;
+    $('level').textContent = level;
+    $('mp').textContent = mp + ' мкг';
+  }
+  function banner(t) {
+    const b = $('banner'); b.textContent = t;
+    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  }
+  function popText(x, y, t, c) {
+    const d = document.createElement('div');
+    d.className = 'pop'; d.textContent = t; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = c || '#fff';
+    document.body.append(d); setTimeout(() => d.remove(), 800);
+  }
+
+  function grow() {
+    hair.replaceChildren();
+    const n = Math.min(16 + level * 3, 40);
+    left = n;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? .5 : i / (n - 1);
+      const th = Math.PI * (1.04 + .92 * t);
+      const layer = i % 2 ? 1 : 0;
+      const r = layer ? 1.0 : .9;
+      const x = 150 + Math.cos(th) * 92 * r;
+      const y = 205 + Math.sin(th) * 108 * r;
+      const deg = th * 180 / Math.PI + 90;
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'tuft');
+      g.style.setProperty('--dx', rnd(-60, 60) + 'px');
+      g.style.setProperty('--rot', rnd(-120, 120) + 'deg');
+      const e = document.createElementNS(NS, 'ellipse');
+      e.setAttribute('rx', 17); e.setAttribute('ry', 30 + layer * 6);
+      e.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+      g.append(e);
+      g.addEventListener('pointerdown', ev => cut(g, ev));
+      hair.append(g);
+    }
+    mouth.setAttribute('d', SMILE);
+  }
+
+  function cut(g, ev) {
+    if (g.classList.contains('fall')) return;
+    g.classList.add('fall');
+    left--; score += 10 * level; hud();
+    popText(ev.clientX - 10, ev.clientY - 20, '✂ +' + 10 * level);
+    mouth.setAttribute('d', OUCH);
+    $('stage').classList.remove('shake'); void $('stage').offsetWidth; $('stage').classList.add('shake');
+    setTimeout(() => { if (left > 0) mouth.setAttribute('d', SMILE); }, 350);
+    if (navigator.vibrate) navigator.vibrate(15);
+    if (Math.random() < .3) spawnMp();
+    if (left === 0) {
+      score += 100 * level; level++; hud();
+      banner('Лысый! Уровень ' + level);
+      mouth.setAttribute('d', 'M120 270 Q150 250 180 270');
+      setTimeout(grow, 1800);
+    }
+  }
+
+  function spawnMp() {
+    const d = document.createElement('div');
+    d.className = 'mp';
+    d.style.left = rnd(5, 90) + 'vw'; d.style.top = '-30px';
+    const c = ['#00e5ff', '#ff4dd2', '#ffe600', '#7CFF4d'][Math.floor(Math.random() * 4)];
+    d.style.background = c; d.style.color = c;
+    d.style.animationDuration = rnd(3.5, 6) + 's';
+    d.addEventListener('pointerdown', ev => {
+      const v = Math.floor(rnd(1, 9));
+      mp += v; score += 50; hud();
+      popText(ev.clientX - 10, ev.clientY - 20, '+' + v + ' мкг микропластика!', c);
+      d.remove();
+    });
+    d.addEventListener('animationend', () => d.remove());
+    document.body.append(d);
+  }
+
+  $('regrow').onclick = grow;
+  $('file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { $('photo').setAttribute('href', rd.result); $('photo').style.display = 'block'; $('cartoonFace').style.display = 'none'; };
+    rd.readAsDataURL(f);
+  };
+  $('noPhoto').onclick = () => { $('photo').style.display = 'none'; $('cartoonFace').style.display = 'block'; };
+  grow(); hud();
+</script>
+</body>
+</html>
